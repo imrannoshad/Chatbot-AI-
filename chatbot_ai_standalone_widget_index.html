@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chatbot AI — Starter Widget</title>
+  <meta name="description" content="A lightweight, embeddable chatbot UI with a pluggable AI backend function." />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root{--bg:#0b0c10;--surface:#0f1116;--text:#e5e7eb;--muted:#9ca3af;--primary:#7c3aed;--ring:#a78bfa;--lbg:#f8fafc;--lsurface:#ffffff;--ltext:#0f172a;--lmuted:#475569;--r:16px;--shadow:0 10px 30px rgba(0,0,0,.18)}
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--lbg);color:var(--ltext)}
+    .dark body{background:var(--bg);color:var(--text)}
+    .wrap{max-width:900px;margin:0 auto;padding:20px}
+    header{display:flex;justify-content:space-between;align-items:center;padding:12px 0}
+    h1{font-size:20px;margin:0}
+    .theme{border:1px solid #e5e7eb;border-radius:12px;padding:8px 12px;cursor:pointer}
+    .dark .theme{border-color:#1f2937;color:#e5e7eb}
+
+    /* Chat container */
+    .chat{display:grid;grid-template-columns:340px 1fr;gap:16px;margin-top:14px}
+    @media (max-width:900px){.chat{grid-template-columns:1fr}}
+
+    .panel{border:1px solid #e5e7eb;background:var(--lsurface);border-radius:var(--r);box-shadow:var(--shadow)}
+    .dark .panel{border-color:#1f2937;background:var(--surface)}
+
+    /* Sidebar */
+    .sidebar{padding:14px}
+    .sidebar h2{margin:8px 0 10px;font-size:14px;opacity:.8}
+    .preset{display:block;width:100%;text-align:left;padding:10px 12px;border:1px solid #e5e7eb;background:var(--lsurface);border-radius:12px;margin-bottom:10px;cursor:pointer}
+    .preset:hover{transform:translateY(-1px)}
+    .dark .preset{border-color:#1f2937;background:#0f1116;color:var(--text)}
+
+    /* Chat area */
+    .main{display:flex;flex-direction:column;height:70vh}
+    .messages{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+    .msg{max-width:85%;padding:10px 14px;border-radius:14px}
+    .user{align-self:flex-end;background:#eef2ff;color:#1e1b4b;border:1px solid #c7d2fe}
+    .bot{align-self:flex-start;background:#0f172a;color:#e2e8f0;border:1px solid #1f2937}
+    .dark .user{background:#111827;color:#e5e7eb;border-color:#1f2937}
+    .dark .bot{background:#0b0c10;border-color:#1f2937}
+
+    .composer{display:flex;gap:10px;padding:10px;border-top:1px solid #e5e7eb}
+    .dark .composer{border-color:#1f2937}
+    .input{flex:1;padding:12px 14px;border-radius:12px;border:1px solid #e5e7eb;background:var(--lsurface)}
+    .dark .input{border-color:#1f2937;background:#0f1116;color:var(--text)}
+    .send{padding:12px 16px;border:none;border-radius:12px;background:linear-gradient(135deg,var(--primary),#22d3ee);color:white;font-weight:700;cursor:pointer}
+
+    .tiny{font-size:12px;color:var(--lmuted)}
+    .dark .tiny{color:var(--muted)}
+    .typing{opacity:.6;font-style:italic}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>Chatbot AI — Starter</h1>
+      <button id="theme" class="theme">🌓 Theme</button>
+    </header>
+
+    <div class="chat">
+      <aside class="panel sidebar">
+        <h2>Quick prompts</h2>
+        <button class="preset" data-prompt="Summarize this: I help founders ship content faster with WordPress and UI/UX.">Elevator pitch</button>
+        <button class="preset" data-prompt="Give me 3 portfolio project ideas for a WordPress + UI/UX designer.">Project ideas</button>
+        <button class="preset" data-prompt="Write a short, friendly email to a client to book a discovery call.">Client email</button>
+        <p class="tiny">Tip: Edit the presets in HTML to fit your use case.</p>
+      </aside>
+
+      <section class="panel main">
+        <div id="messages" class="messages"></div>
+        <form id="composer" class="composer">
+          <input id="input" class="input" placeholder="Ask me anything…" autocomplete="off" />
+          <button class="send" type="submit">Send</button>
+        </form>
+        <div class="tiny" style="padding:0 12px 12px">Demo ships with a simple built‑in responder. Plug your LLM in <code>callLLM()</code> for real AI.</div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    // --- Theme toggle ---
+    const prefDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const saved = localStorage.getItem('theme');
+    if(saved === 'dark' || (!saved && prefDark)) document.documentElement.classList.add('dark');
+    document.getElementById('theme').addEventListener('click',()=>{
+      document.documentElement.classList.toggle('dark');
+      localStorage.setItem('theme', document.documentElement.classList.contains('dark') ? 'dark' : 'light');
+    });
+
+    // --- Chat logic ---
+    const messagesEl = document.getElementById('messages');
+    const form = document.getElementById('composer');
+    const input = document.getElementById('input');
+
+    const systemHello = "Hi! I'm your assistant. Ask me about WordPress, UI/UX, content, or anything.";
+    addMsg('bot', systemHello);
+
+    document.querySelectorAll('.preset').forEach(b=>{
+      b.addEventListener('click',()=>{
+        input.value = b.dataset.prompt;
+        input.focus();
+      });
+    });
+
+    form.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const text = input.value.trim();
+      if(!text) return;
+      addMsg('user', text);
+      input.value='';
+
+      const typingId = addMsg('bot', 'typing…', true);
+      try{
+        const reply = await callLLM(text, getHistory());
+        updateMsg(typingId, reply);
+      }catch(err){
+        updateMsg(typingId, 'Oops, something went wrong. Check console.');
+        console.error(err);
+      }
+    });
+
+    function addMsg(role, text, typing=false){
+      const div = document.createElement('div');
+      div.className = `msg ${role}` + (typing ? ' typing' : '');
+      div.textContent = text;
+      messagesEl.appendChild(div);
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+      return div; // return element as id
+    }
+    function updateMsg(el, text){ el.classList.remove('typing'); el.textContent = text; }
+
+    function getHistory(){
+      // Simple history extraction for better prompts
+      return Array.from(document.querySelectorAll('.msg')).map(el=>({
+        role: el.classList.contains('user') ? 'user' : 'assistant',
+        content: el.textContent
+      })).slice(-10);
+    }
+
+    // --- Built‑in naive responder (keyword + templates) ---
+    async function callLLM(prompt, history){
+      // 1) Replace this with your backend call for real AI, e.g.:
+      // const res = await fetch('/api/chat', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ prompt, history })});
+      // const data = await res.json();
+      // return data.reply;
+
+      // 2) Temporary demo logic (so it works on GitHub Pages without a server):
+      const p = prompt.toLowerCase();
+      if(p.includes('wordpress')) return 'For WordPress, I recommend a lightweight theme (e.g., GeneratePress) + caching (e.g., Cloudflare APO). Start with clear IA, then design, then build.';
+      if(p.includes('ui') || p.includes('ux')) return 'Good UI/UX starts with content hierarchy and accessible components. Aim for 14–16px body text, 1.5+ line-height, obvious CTAs, and WCAG-friendly colors.';
+      if(p.includes('portfolio')) return 'Keep portfolios fast and focused: one clear headline, 3–5 featured projects with outcomes, and a strong “Contact” CTA. Avoid clutter.';
+      if(p.includes('email')) return 'Subject: Quick intro — 20 min to align?\n\nHi [Name],\nI help [audience] get [result]. If helpful, I can share 2–3 tailored ideas for your site. Would a quick 20‑min call this week work?\n\nBest,\nAbdul';
+      if(p.match(/\bhi\b|\bhello\b|\bassalam|salaam|hey/)) return 'Hello! How can I help today? I can suggest portfolio ideas, WordPress improvements, or write copy.';
+      // Default generic helper using history context
+      const lastQ = history.filter(h=>h.role==='user').slice(-1)[0]?.content || prompt;
+      return `Here’s a quick, helpful answer: ${lastQ}\n\n• Clarify your goal\n• Outline 3 steps\n• Ship a draft, then iterate`;
+    }
+  </script>
+</body>
+</html>
